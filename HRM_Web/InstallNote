@@ -1,0 +1,8 @@
+pip install requests
+
+
+
+
+pip install streamlit
+run: streamlit run main.py
+Đổi cổng: streamlit run main.py --server.port 8502
