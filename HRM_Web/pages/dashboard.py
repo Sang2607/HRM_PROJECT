@@ -2,7 +2,8 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-
+import seaborn as sns
+import matplotlib.pyplot as plt
 from Services.EmployeeService import EmployeeService
 from Services.DepartmentService import DepartmentService
 from Services.DepartmentRoleService import DepartmentRoleService
@@ -337,7 +338,7 @@ with m4:
             <div class="metric-info">
                 <div class="metric-title">Biểu đồ</div>
                 <div class="metric-value">4</div>
-                <div class="metric-sub sub-green">+4 phân tích mới</div>
+                <div class="metric-sub sub-green">+4 biểu đồ phân tích mới</div>
             </div>
             <div class="metric-icon-box">
                 <div style="background-color: #fff7ed; padding: 12px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;">
@@ -719,7 +720,7 @@ with chart_row2_col1:
 with chart_row2_col2:
     st.markdown('<span class="col-tb-marker"></span>', unsafe_allow_html=True)
     df_chart = df_employees[
-        ["salary", "experience_years", "name"]
+        ["salary", "experience_years", "name","gender"]
     ].dropna()
     df_chart["salary"] = (
         df_chart["salary"]
@@ -762,4 +763,38 @@ with chart_row2_col2:
         key="salary_experience_scatter"
     )
 
+chart_row3_col1, chart_row3_col2 = st.columns(2)
+with chart_row3_col1:
+    fig, ax = plt.subplots(figsize=(8, 5))
+    dataEmpChar = df_employees.copy()
+    dataEmpChar["salary"] = (
+        dataEmpChar["salary"]
+        .astype(str)
+        .str.replace(",", "", regex=False)
+        .str.replace(".", "", regex=False)
+        .str.replace("VND", "", regex=False)
+        .str.strip()
+    )
+    dataEmpChar["salary"] = pd.to_numeric(
+        dataEmpChar["salary"],
+        errors="coerce"
+    )
+
+    dataEmpChar = dataEmpChar.dropna(
+        subset=["salary", "gender"]
+    )
+    dataEmpChar["salary"] = dataEmpChar["salary"] / 1_000_000
+    sns.boxenplot(
+        data=dataEmpChar,
+        x="gender",
+        y="salary",
+        hue="gender",
+        palette="colorblind",
+        legend=False,
+        ax=ax
+    )
+    ax.set_title("Lương theo giới tính")
+    ax.set_xlabel("Giới tính")
+    ax.set_ylabel("Lương (Million VND)")
+    st.pyplot(fig)
 

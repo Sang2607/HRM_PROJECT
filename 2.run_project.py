@@ -1,13 +1,9 @@
 import subprocess
 import sys
 from pathlib import Path
-
-
 PROJECT_ROOT = Path(__file__).resolve().parent
-
 API_PATH = PROJECT_ROOT / "HRM_API"
 WEB_PATH = PROJECT_ROOT / "HRM_Web"
-
 
 def run_project():
 
