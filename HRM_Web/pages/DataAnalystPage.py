@@ -128,7 +128,7 @@ data = [
     if item["Tên file"] not in st.session_state.hidden_files
 ]
 df_files = pd.DataFrame(data)
-col1,col2,col3,col4 = st.columns([1,1,2,2])
+col1,col3,col4 = st.columns([2,2,2])
 # ============================== LEFT: UPLOAD & JOIN ==========================
 with col1:
     st.markdown('<span class="col-tb-marker"></span>', unsafe_allow_html=True)
@@ -146,9 +146,7 @@ with col1:
                 f"Đã thêm file: {uploaded_file.name}"
             )
             st.rerun()
- 
-with col2:
-    st.markdown('<span class="col-tb-marker"></span>', unsafe_allow_html=True)
+    
     st.subheader("📁 Danh sách file")
     for _, row in df_files.iterrows():
         cl1, cl2, cl3 = st.columns([4, 2, 1])
@@ -163,6 +161,10 @@ with col2:
             ):
                 st.session_state.hidden_files.add(row["Tên file"])
                 st.rerun()
+ 
+# with col2:
+#     st.markdown('<span class="col-tb-marker"></span>', unsafe_allow_html=True)
+    
 files_Dict = st.session_state.files_Dict
 visible_files = {
     key: df
@@ -319,4 +321,222 @@ if st.session_state.join_results:
             use_container_width=True,
             hide_index=True
         )
+
+
+
 st.subheader("🤖 AI Assistant")
+import runpy, tempfile, os, pickle
+from openai import OpenAI
+with open("openai_key.txt") as f:
+    my_api_key = f.read().strip()
+client = OpenAI(api_key=my_api_key)
+if client:
+    st.success("API Key đã đọc thành công")
+else:
+    st.error("API Key đang trống")
+
+valueSelect = st.selectbox(
+            "Chọn bảng",
+            table_names,
+            key=f"tableAI"
+        )
+
+
+df = files_Dict[valueSelect]
+st.title("Clean Data with AI")
+
+st.subheader("Current Working Data Preview")
+st.dataframe(df.head())
+
+if "history" not in st.session_state:
+    st.session_state.history = []
+
+user_prompt = st.text_area(
+    "Mô tả cách bạn muốn làm sạch dữ liệu "
+    "(ví dụ: xóa giá trị null, đổi tên cột, xóa cột...)",
+    height=100
+)
+if "latest_code" not in st.session_state:
+    st.session_state.latest_code = ""
+
+if st.button("Generate Cleaning Code"):
+    if not user_prompt.strip():
+        st.warning("Please describe a cleaning action before sending.")
+    else:
+        st.session_state.history.append(("You", user_prompt))
+        with st.spinner("Generating cleaning code…"):
+            try:
+                st.write(client.chat.completions)
+                resp = client.chat.completions.create(
+                    model="gpt-3.5-turbo",
+                    messages=[
+                        {"role": "system", "content": (
+                            "You are a Python data engineer. "
+                            "Given df (a pandas DataFrame), output only a Python code block "
+                            "that transforms df according to the user's request and reassigns to df."
+                        )},
+                        {"role": "user", "content": user_prompt}
+                    ]
+                )
+                def clean_ai_code(raw_code):
+                    code = raw_code.strip()
+                    if code.startswith("```"):
+                        parts = code.split("```")
+                        code = "".join(parts[1:])
+                    code_lines = code.splitlines()
+                    code_lines = [line for line in code_lines if line.strip().lower() != "python"]
+                    clean_code = "\n".join(code_lines).strip()
+                    return clean_code
+                raw_code = resp.choices[0].message.content
+                clean_answer = clean_ai_code(raw_code)
+                st.subheader("AI‑Generated Cleaning Code")
+                st.code(clean_answer, language="python")
+                st.session_state.latest_code = clean_answer
+                st.session_state.history.append(("Bot", "Cleaning code generated successfully. Use the button below to apply and save it if you wish."))
+            except Exception as e:
+                st.error(f"AI error: {e}")
+                st.session_state.history.append(("Bot", f"Error: {e}"))
+                st.error(type(e).__name__)
+                st.error(str(e))
+
+if st.session_state.latest_code:
+    if st.button("Apply & Save Cleaning Change"):
+        temp_path = None
+
+        try:
+            with open("cleaned_data_final.pkl", "wb") as f:
+                pickle.dump(df, f)
+
+            chapter_4_path = os.path.join(
+                os.path.dirname(os.getcwd()),
+                "Chapter_4",
+                "cleaned_data_final.pkl"
+            )
+
+            os.makedirs(
+                os.path.dirname(chapter_4_path),
+                exist_ok=True
+            )
+
+            with open(chapter_4_path, "wb") as f:
+                pickle.dump(df, f)
+
+            temp_code = f"""
+import pickle
+import os
+
+# Load existing dataframe
+with open("cleaned_data_final.pkl", "rb") as f:
+    df = pickle.load(f)
+
+# AI-generated cleaning code
+{st.session_state.latest_code}
+
+# Save updated dataframe back to current folder
+with open("cleaned_data_final.pkl", "wb") as f:
+    pickle.dump(df, f)
+
+# Save updated dataframe to Chapter_4 folder one level up
+chapter_4_path = os.path.join(
+    os.path.dirname(os.getcwd()),
+    "Chapter_4",
+    "cleaned_data_final.pkl"
+)
+
+os.makedirs(
+    os.path.dirname(chapter_4_path),
+    exist_ok=True
+)
+
+with open(chapter_4_path, "wb") as f:
+    pickle.dump(df, f)
+"""
+
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                suffix=".py",
+                delete=False,
+                encoding="utf-8"
+            ) as tmp:
+
+                tmp.write(temp_code)
+                temp_path = tmp.name
+
+            # IMPORTANT:
+            # The temporary file is CLOSED here
+            # before runpy tries to execute it.
+
+            # --------------------------------------------------
+            # 5. Run AI-generated Python code
+            # --------------------------------------------------
+            runpy.run_path(temp_path)
+
+            # --------------------------------------------------
+            # 6. Delete temporary Python file
+            # --------------------------------------------------
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+
+            temp_path = None
+
+            # --------------------------------------------------
+            # 7. Load updated dataframe
+            # --------------------------------------------------
+            with open("cleaned_data_final.pkl", "rb") as f:
+                df = pickle.load(f)
+
+            st.success(
+                "Cleaning applied and saved successfully!"
+            )
+            st.dataframe(df.head())
+            st.session_state.latest_code = ""
+
+            st.session_state.history.append(
+                (
+                    "Bot",
+                    "Cleaning code applied and changes saved."
+                )
+            )
+
+        except Exception as e:
+
+            st.error(
+                f"Error applying cleaning code: {type(e).__name__}: {e}"
+            )
+
+            st.exception(e)
+            st.session_state.history.append(
+                (
+                    "Bot",
+                    f"Error: {type(e).__name__}: {e}"
+                )
+            )
+
+        finally:
+            # --------------------------------------------------
+            # Safety cleanup
+            # --------------------------------------------------
+            if temp_path and os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except Exception:
+                    pass
+
+csv = df.to_csv(index=False)
+
+st.download_button(
+    label="Download CSV",
+    data=csv,
+    file_name="cleaned_data_final.csv",
+    mime="text/csv"
+)
+#Add chat window to display messages
+st.markdown("Cleaning History")
+#Loop through the chat history stored in session state and display each message
+for who, msg in st.session_state.history:
+    #Check if message is from user and display it
+    if who == "You":
+        st.write(f"**You:** {msg}")
+    #Otherwise display assistant's response as info box
+    else:
+        st.info(f"**Bot:** {msg}")

@@ -1,0 +1,4 @@
+B1: Connect sql server: Common -> Constants -> SystemConstants (connect db tại đây, không cần tạo database)
+B2: HRM_Web -> openai_key (truyền lại key api)
+B3: chạy file 1.setup_project.py (data sẽ được đổ vào từ đây)
+B4: chạy file 2.run_project.py -> done
